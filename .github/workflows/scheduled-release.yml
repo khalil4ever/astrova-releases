@@ -1,0 +1,76 @@
+name: Scheduled AstrovA Release
+
+on:
+  schedule:
+    # Checks every hour for due draft releases containing `SCHEDULE_AT: <ISO-8601 UTC>`
+    - cron: '0 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional draft release tag to publish immediately (e.g. v1.0.2)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  publish-scheduled-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish due scheduled draft releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANUAL_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, re, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          manual_tag = (os.environ.get("MANUAL_TAG") or "").strip()
+
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "AstrovA-Scheduled-Release"
+          }
+
+          req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=20", headers=headers)
+          with urllib.request.urlopen(req) as resp:
+              releases = json.loads(resp.read().decode())
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          published = 0
+
+          for rel in releases:
+              if not rel.get("draft"):
+                  continue
+              tag = rel.get("tag_name") or ""
+              body = rel.get("body") or ""
+              should_publish = False
+
+              if manual_tag and tag == manual_tag:
+                  should_publish = True
+              else:
+                  match = re.search(r"SCHEDULE_AT:\s*([0-9T:\-]+Z)", body)
+                  if match:
+                      scheduled = datetime.datetime.fromisoformat(match.group(1).replace("Z", "+00:00"))
+                      if now >= scheduled:
+                          should_publish = True
+
+              if should_publish:
+                  cleaned_body = re.sub(r"(?m)^SCHEDULE_AT:.*\n?", "", body).strip()
+                  patch = urllib.request.Request(
+                      f"https://api.github.com/repos/{repo}/releases/{rel['id']}",
+                      data=json.dumps({"draft": False, "body": cleaned_body}).encode(),
+                      headers={**headers, "Content-Type": "application/json"},
+                      method="PATCH"
+                  )
+                  with urllib.request.urlopen(patch) as pr:
+                      print(f"Published release {tag} (HTTP {pr.status})")
+                      published += 1
+
+          print(f"Done. Published {published} scheduled release(s).")
+          PY
