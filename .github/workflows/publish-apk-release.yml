@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v1.0.1)'
+        description: 'Release tag to publish (e.g. v1.0.2)'
         required: true
-        default: 'v1.0.1'
+        default: 'v1.0.2'
 
 permissions:
   contents: write
@@ -28,9 +28,26 @@ jobs:
         run: |
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
           APK_PATH="releases/AstrovA-${TAG}.apk"
+          SHA_FILE="releases/AstrovA-${TAG}.apk.sha256"
+
           if [ ! -f "$APK_PATH" ]; then
-            echo "APK not found at $APK_PATH"
-            exit 1
+            if ls "releases/AstrovA-${TAG}.apk.part"* >/dev/null 2>&1; then
+              echo "Reassembling split APK chunks for ${TAG}..."
+              cat "releases/AstrovA-${TAG}.apk.part"* > "/tmp/AstrovA-${TAG}.apk"
+              APK_PATH="/tmp/AstrovA-${TAG}.apk"
+              if [ -f "$SHA_FILE" ]; then
+                EXPECTED_SHA="$(awk '{print $1}' "$SHA_FILE")"
+                ACTUAL_SHA="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+                if [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+                  echo "SHA-256 mismatch! expected=${EXPECTED_SHA} actual=${ACTUAL_SHA}"
+                  exit 1
+                fi
+                echo "Verified APK SHA-256: ${ACTUAL_SHA}"
+              fi
+            else
+              echo "APK not found at $APK_PATH (and no .part chunks found)"
+              exit 1
+            fi
           fi
 
           NOTES_FILE="releases/notes-${TAG}.md"
