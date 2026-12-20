@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "releaseType": "MAJOR",
+  "tag": "v1.0.10",
+  "versionName": "1.0.10",
+  "versionCode": 11,
+  "publishedAt": "2026-12-20T23:25:14Z",
+  "packageName": "com.astrova.app",
+  "minSdk": 26,
+  "signingCertSha256": "36da97c664d77e2944864b7030a8b4d3b55f8344bd937cd17a28e19fce2c571b",
+  "title": "AstrovA v1.0.10",
+  "releaseNotes": "## AstrovA v1.0.10\n\n### What's New\n- **Smart Dual-Mode Update Engine:** Adds ultra-fast lightweight Mini Updates (differential patching) alongside Major Updates, dramatically reducing future update download sizes.\n- **Resumable & Verified Downloads:** Interrupted update downloads automatically resume safely with full SHA-256 and package signature verification before installing.\n- **Smoother Install Flow:** Pre-download storage checks, live progress stages, and automatic install continuation after granting permission.",
+  "targetApk": {
+    "fileName": "AstrovA-v1.0.10.apk",
+    "sizeBytes": 107511651,
+    "sha256": "2b24d43add6a5a14c3b4bfa11c119b41c9062f1cb6724ca6942739f1142e5c62",
+    "downloadUrl": "https://github.com/khalil4ever/astrova-releases/releases/download/v1.0.10/AstrovA-v1.0.10.apk"
+  },
+  "patches": []
+}
