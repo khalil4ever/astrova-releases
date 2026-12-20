@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v1.0.2)'
+        description: 'Release tag to publish (e.g. v1.0.10)'
         required: true
-        default: 'v1.0.2'
+        default: 'v1.0.10'
 
 permissions:
   contents: write
@@ -21,46 +21,127 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Publish GitHub Release with APK asset
+      - name: Publish GitHub Release (MINI differential or MAJOR full APK)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
+          set -euo pipefail
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
-          APK_PATH="releases/AstrovA-${TAG}.apk"
-          SHA_FILE="releases/AstrovA-${TAG}.apk.sha256"
+          STAGE_DIR="/tmp/astrova-release-${TAG}"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
 
-          if [ ! -f "$APK_PATH" ]; then
-            if ls "releases/AstrovA-${TAG}.apk.part"* >/dev/null 2>&1; then
+          STRUCTURED_DIR="releases/${TAG}"
+          ASSETS=()
+          RELEASE_TYPE="MAJOR"
+          TITLE="AstrovA ${TAG}"
+          NOTES_FILE=""
+
+          if [ -d "$STRUCTURED_DIR" ]; then
+            echo "Found structured release directory: ${STRUCTURED_DIR}"
+
+            # 1. Manifest (required for dual-mode MINI/MAJOR releases)
+            if [ -f "${STRUCTURED_DIR}/update-manifest.json" ]; then
+              cp "${STRUCTURED_DIR}/update-manifest.json" "${STAGE_DIR}/update-manifest.json"
+              ASSETS+=("${STAGE_DIR}/update-manifest.json")
+              RELEASE_TYPE="$(python3 -c "import json; d=json.load(open('${STAGE_DIR}/update-manifest.json')); print(d.get('releaseType','MAJOR').upper())")"
+              TITLE="$(python3 -c "import json; d=json.load(open('${STAGE_DIR}/update-manifest.json')); print(d.get('title') or 'AstrovA ${TAG}')")"
+              echo "Manifest verified: releaseType=${RELEASE_TYPE}, title=${TITLE}"
+            fi
+
+            # 2. Differential patches (*.bsdiff)
+            shopt -s nullglob
+            for patch in "${STRUCTURED_DIR}"/*.bsdiff; do
+              cp "$patch" "${STAGE_DIR}/$(basename "$patch")"
+              ASSETS+=("${STAGE_DIR}/$(basename "$patch")")
+            done
+            shopt -u nullglob
+
+            # 3. Full APK (single file or reassembled from split .part* chunks)
+            APK_NAME="AstrovA-${TAG}.apk"
+            if [ -f "${STRUCTURED_DIR}/${APK_NAME}" ]; then
+              cp "${STRUCTURED_DIR}/${APK_NAME}" "${STAGE_DIR}/${APK_NAME}"
+              ASSETS+=("${STAGE_DIR}/${APK_NAME}")
+            elif ls "${STRUCTURED_DIR}/${APK_NAME}.part"* >/dev/null 2>&1; then
               echo "Reassembling split APK chunks for ${TAG}..."
-              cat "releases/AstrovA-${TAG}.apk.part"* > "/tmp/AstrovA-${TAG}.apk"
-              APK_PATH="/tmp/AstrovA-${TAG}.apk"
+              cat "${STRUCTURED_DIR}/${APK_NAME}.part"* > "${STAGE_DIR}/${APK_NAME}"
+              ASSETS+=("${STAGE_DIR}/${APK_NAME}")
+            fi
+
+            # 4. Checksums & verification
+            if [ -f "${STRUCTURED_DIR}/checksums.sha256" ]; then
+              cp "${STRUCTURED_DIR}/checksums.sha256" "${STAGE_DIR}/checksums.sha256"
+              echo "Verifying SHA-256 checksums for staged release assets..."
+              (cd "$STAGE_DIR" && sha256sum -c checksums.sha256)
+              ASSETS+=("${STAGE_DIR}/checksums.sha256")
+            elif [ -f "${STRUCTURED_DIR}/${APK_NAME}.sha256" ] && [ -f "${STAGE_DIR}/${APK_NAME}" ]; then
+              EXPECTED_SHA="$(awk '{print $1}' "${STRUCTURED_DIR}/${APK_NAME}.sha256")"
+              ACTUAL_SHA="$(sha256sum "${STAGE_DIR}/${APK_NAME}" | awk '{print $1}')"
+              if [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+                echo "APK SHA-256 mismatch! expected=${EXPECTED_SHA} actual=${ACTUAL_SHA}"
+                exit 1
+              fi
+              cp "${STRUCTURED_DIR}/${APK_NAME}.sha256" "${STAGE_DIR}/${APK_NAME}.sha256"
+              ASSETS+=("${STAGE_DIR}/${APK_NAME}.sha256")
+            fi
+
+            # 5. Release notes
+            if [ -f "${STRUCTURED_DIR}/notes.md" ]; then
+              NOTES_FILE="${STRUCTURED_DIR}/notes.md"
+            fi
+          else
+            # Legacy flat layout compatibility (releases/AstrovA-${TAG}.apk*)
+            APK_PATH="releases/AstrovA-${TAG}.apk"
+            SHA_FILE="releases/AstrovA-${TAG}.apk.sha256"
+
+            if [ -f "$APK_PATH" ]; then
+              cp "$APK_PATH" "${STAGE_DIR}/AstrovA-${TAG}.apk"
+              ASSETS+=("${STAGE_DIR}/AstrovA-${TAG}.apk")
+            elif ls "releases/AstrovA-${TAG}.apk.part"* >/dev/null 2>&1; then
+              echo "Reassembling legacy split APK chunks for ${TAG}..."
+              cat "releases/AstrovA-${TAG}.apk.part"* > "${STAGE_DIR}/AstrovA-${TAG}.apk"
               if [ -f "$SHA_FILE" ]; then
                 EXPECTED_SHA="$(awk '{print $1}' "$SHA_FILE")"
-                ACTUAL_SHA="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+                ACTUAL_SHA="$(sha256sum "${STAGE_DIR}/AstrovA-${TAG}.apk" | awk '{print $1}')"
                 if [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
                   echo "SHA-256 mismatch! expected=${EXPECTED_SHA} actual=${ACTUAL_SHA}"
                   exit 1
                 fi
                 echo "Verified APK SHA-256: ${ACTUAL_SHA}"
               fi
+              ASSETS+=("${STAGE_DIR}/AstrovA-${TAG}.apk")
             else
-              echo "APK not found at $APK_PATH (and no .part chunks found)"
+              echo "No release directory (${STRUCTURED_DIR}) or legacy APK found for ${TAG}"
               exit 1
+            fi
+
+            if [ -f "releases/notes-${TAG}.md" ]; then
+              NOTES_FILE="releases/notes-${TAG}.md"
             fi
           fi
 
-          NOTES_FILE="releases/notes-${TAG}.md"
-          if [ -f "$NOTES_FILE" ]; then
-            NOTES_ARG="--notes-file $NOTES_FILE"
-          else
-            NOTES_ARG="--notes AstrovA release ${TAG}"
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "No release assets prepared for ${TAG}"
+            exit 1
           fi
 
+          echo "Publishing ${RELEASE_TYPE} release ${TAG} with ${#ASSETS[@]} asset(s):"
+          printf '  - %s\n' "${ASSETS[@]}"
+
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            if [ -n "$NOTES_FILE" ]; then
+              gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
+            fi
           else
-            gh release create "$TAG" "$APK_PATH" \
-              --title "AstrovA ${TAG}" \
-              $NOTES_ARG
+            if [ -n "$NOTES_FILE" ]; then
+              gh release create "$TAG" "${ASSETS[@]}" \
+                --title "$TITLE" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" "${ASSETS[@]}" \
+                --title "$TITLE" \
+                --notes "AstrovA ${RELEASE_TYPE} release ${TAG}"
+            fi
           fi
