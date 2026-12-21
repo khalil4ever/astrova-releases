@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "releaseType": "MINI",
+  "tag": "v1.0.11",
+  "versionName": "1.0.11",
+  "versionCode": 12,
+  "publishedAt": "2026-12-21T00:15:26Z",
+  "packageName": "com.astrova.app",
+  "minSdk": 26,
+  "signingCertSha256": "36da97c664d77e2944864b7030a8b4d3b55f8344bd937cd17a28e19fce2c571b",
+  "title": "AstrovA v1.0.11",
+  "releaseNotes": "## AstrovA v1.0.11\n\n### What's New\n- **2 GB RAM Optimization Mode:** Automatically detects low-RAM phones and switches to a lighter rendering pipeline, smarter animation pacing, and lower-memory background handling for smoother performance.\n- **Smart Memory Trimming:** Automatically frees temporary caches and idle resources under memory pressure while keeping your Google login and workspace sessions intact.\n- **Lightweight Mini Update:** Delivered as a tiny differential patch for ultra-fast installation.",
+  "targetApk": {
+    "fileName": "AstrovA-v1.0.11.apk",
+    "sizeBytes": 107520467,
+    "sha256": "383a6290b50dc7fa0d541cbd6e12735f655488371437b9951854897b579c3d27",
+    "downloadUrl": "https://github.com/khalil4ever/astrova-releases/releases/download/v1.0.11/AstrovA-v1.0.11.apk"
+  },
+  "patches": [
+    {
+      "algorithm": "BSDIFF40",
+      "fromVersionName": "1.0.10",
+      "fromVersionCode": 11,
+      "fromApkSha256": "2b24d43add6a5a14c3b4bfa11c119b41c9062f1cb6724ca6942739f1142e5c62",
+      "fileName": "AstrovA-v1.0.10-to-v1.0.11.bsdiff",
+      "sizeBytes": 455706,
+      "sha256": "b6f040b058b5a27f38785fab14787ac2c38a66f3326a4591082ebb13351d03b8",
+      "targetApkSha256": "383a6290b50dc7fa0d541cbd6e12735f655488371437b9951854897b579c3d27",
+      "targetApkSizeBytes": 107520467,
+      "downloadUrl": "https://github.com/khalil4ever/astrova-releases/releases/download/v1.0.11/AstrovA-v1.0.10-to-v1.0.11.bsdiff"
+    }
+  ]
+}
